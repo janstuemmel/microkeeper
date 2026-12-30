@@ -6,6 +6,40 @@ and what it costs in safety. Nothing here is decided or tested unless it says so
 The first version consists of: config, sessions, MCP server with auth, files and
 background jobs, cleanup of old sessions, container image.
 
+## Index
+
+**[Secrets](#secrets)**
+
+* [Custom placeholders](#custom-placeholders): for programs that check the format of a token
+* [Insert secrets only into chosen headers](#insert-secrets-only-into-chosen-headers): makes it harder for a VM to learn a secret
+* [Secrets in the URL or body](#secrets-in-the-url-or-body): for services that do not use a header
+* [Reload secrets without a restart](#reload-secrets-without-a-restart): new tokens reach existing sessions
+
+**[Network](#network)**
+
+* [Access to the local network](#access-to-the-local-network): reach single services at home
+* [Wildcards and other ports](#wildcards-and-other-ports): allow `*.example.com` or ports other than 443
+* [Ports to the outside](#ports-to-the-outside): show a web app running in a VM
+
+**[Git](#git)**
+
+* [Git over HTTPS](#git-over-https): use a token as secret, may already work
+* [Git over SSH](#git-over-ssh): use an SSH key that the VM cannot read
+
+**[Sessions](#sessions)**
+
+* [Snapshots](#snapshots): start sessions from a prepared VM
+* [Pause instead of stop](#pause-instead-of-stop): keep processes alive while idle
+* [Shared files](#shared-files): a read-only volume for several sessions
+* [Several tokens](#several-tokens): own limits and environments per user or client
+
+**[Operation](#operation)**
+
+* [REST API](#rest-api): for programs that do not speak MCP
+* [Overview for the admin](#overview-for-the-admin): see, stop and delete running VMs
+* [Metrics and audit log](#metrics-and-audit-log): which session ran which command
+* [Unused images](#unused-images): delete them automatically
+
 ## Secrets
 
 ### Custom placeholders
@@ -90,21 +124,43 @@ could carry the agent.
 
 ## Sessions
 
-* **Snapshots:** start new sessions from a prepared VM, for example with
-  dependencies installed. Never create one from a session that contained private
-  files.
-* **Pause instead of stop:** processes survive, but the memory stays in use.
-  Needs our own timer, microsandbox can only stop idle VMs.
-* **Shared files:** a volume that several sessions can read. Sessions are no
-  longer fully separated then, so read-only at most.
-* **Several tokens:** one per user or client, each with its own limits and
-  environments.
+### Snapshots
+
+Start new sessions from a prepared VM, for example with
+dependencies installed. Never create one from a session that contained private
+files.
+
+### Pause instead of stop
+
+Processes survive, but the memory stays in use.
+Needs our own timer, microsandbox can only stop idle VMs.
+
+### Shared files
+
+A volume that several sessions can read. Sessions are no
+longer fully separated then, so read-only at most.
+
+### Several tokens
+
+One per user or client, each with its own limits and
+environments.
 
 ## Operation
 
-* **REST API:** for programs that do not speak MCP.
-* **Overview for the admin:** running VMs, age, disk usage, stop and delete.
-  Must not be reachable for chats and must not show session keys.
-* **Metrics and audit log:** which session ran which command. Commands can contain
-  private data, so off by default.
-* **Unused images:** delete them automatically, microsandbox has a function for it.
+### REST API
+
+For programs that do not speak MCP.
+
+### Overview for the admin
+
+Running VMs, age, disk usage, stop and delete.
+Must not be reachable for chats and must not show session keys.
+
+### Metrics and audit log
+
+Which session ran which command. Commands can contain
+private data, so off by default.
+
+### Unused images
+
+Delete them automatically, microsandbox has a function for it.
