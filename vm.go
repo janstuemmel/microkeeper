@@ -13,10 +13,16 @@ func vmOptions(c *Config, e *Environment) []msb.SandboxOption {
 		msb.WithRootDisk(msb.RootDisk.Managed(uint32(e.Disk))),
 		msb.WithIdleTimeout(e.IdleTimeout),
 		msb.WithMaxDuration(e.MaxDuration),
-		msb.WithLabel("app", "microkeeper"),
+		msb.WithLabels(vmLabel),
+		msb.WithDetached(), // keeps running when microkeeper restarts
 		msb.WithNetwork(networkPolicy(e.Network)),
 		// Never lets a VM reach private addresses, whatever the policy says.
 		msb.WithDeploymentProfile(msb.DeploymentProfileMultiTenant),
+	}
+	if len(e.Network.Allow) > 0 {
+		// microsandbox blocks HTTPS to an allowed host unless it can check that
+		// the encrypted request is really meant for that host.
+		options = append(options, msb.WithInterceptTLS())
 	}
 	for _, name := range e.Secrets {
 		secret := c.Secrets[name]
@@ -36,8 +42,9 @@ func networkPolicy(n Network) *msb.NetworkConfig {
 	policy := &msb.NetworkConfig{
 		DefaultEgress:  msb.PolicyActionDeny,
 		DefaultIngress: msb.PolicyActionDeny,
-		Rules:          []msb.PolicyRule{msb.Rule.AllowDNS()},
 	}
+	// A rule for a host also allows to resolve its name. There is no general
+	// DNS rule, because lookups of other names could carry data out of the VM.
 	for _, host := range n.Allow {
 		policy.Rules = append(policy.Rules, msb.PolicyRule{
 			Action:      msb.PolicyActionAllow,

@@ -1,7 +1,5 @@
-# Step 2: checks the config and exits.
+# Step 3: checks the config and exits.
 #   podman compose up --build
-# Run a command in a VM:
-#   podman compose run --rm microkeeper node 'node --version'
 services:
   microkeeper:
     build: ..

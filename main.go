@@ -1,6 +1,6 @@
 // microkeeper gives every chat its own microVM.
 //
-// Step 2: load the config and run a single command in one of its environments.
+// Step 3: sessions. The commands are for trying them out until there is a server.
 package main
 
 import (
@@ -11,72 +11,70 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	msb "github.com/superradcompany/microsandbox/sdk/go"
 )
 
+const usage = `usage: microkeeper [-config file] [command]
+
+commands:
+  create <environment>   start a VM and print the session key
+  exec <key> <command>   run a shell command in the session
+  delete <key>           delete the session with all its files
+
+Without a command only the config is checked.
+`
+
 func main() {
 	log.SetFlags(0)
 	configPath := flag.String("config", "config.yaml", "path of the config file")
-	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: microkeeper [-config file] [environment command]")
-		flag.PrintDefaults()
-	}
+	flag.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	flag.Parse()
 
 	config, err := loadConfig(*configPath)
 	if err != nil {
 		log.Fatal(err)
 	}
-
-	switch flag.NArg() {
-	case 0:
+	if flag.NArg() == 0 {
 		fmt.Println("config is valid")
-	case 2:
-		code, err := runOnce(config, flag.Arg(0), flag.Arg(1))
-		if err != nil {
-			log.Fatal(err)
-		}
-		os.Exit(code)
-	default:
-		flag.Usage()
-		os.Exit(2)
+		return
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, newSessions(config), flag.Args()); err != nil {
+		log.Fatal(err)
 	}
 }
 
-// runOnce starts a VM, runs one shell command in it and deletes the VM.
-func runOnce(c *Config, name, command string) (code int, err error) {
-	e, ok := c.Environments[name]
-	if !ok {
-		return 0, fmt.Errorf("unknown environment %q", name)
-	}
-	// Ctrl+C cancels the context, so the VM is still deleted.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
+func run(ctx context.Context, s *Sessions, args []string) error {
 	// Downloads the microsandbox runtime unless it is already there.
 	if _, err := msb.EnsureRuntime(ctx, msb.RuntimeConfig{}, msb.InstallOptions{}); err != nil {
-		return 0, fmt.Errorf("install runtime: %w", err)
+		return fmt.Errorf("install runtime: %w", err)
 	}
-	vm, err := msb.CreateSandbox(ctx, fmt.Sprintf("microkeeper-once-%d", os.Getpid()), vmOptions(c, e)...)
-	if err != nil {
-		return 0, fmt.Errorf("create VM: %w", err)
-	}
-	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if e := vm.Destroy(ctx, msb.WithDestroyForce()); e != nil && err == nil {
-			err = fmt.Errorf("delete VM: %w", e)
+	switch {
+	case args[0] == "create" && len(args) == 2:
+		key, err := s.Create(ctx, args[1])
+		if err != nil {
+			return err
 		}
-		vm.Close()
-	}()
-
-	out, err := vm.Shell(ctx, command)
-	if err != nil {
-		return 0, err
+		fmt.Println(key)
+		return nil
+	case args[0] == "exec" && len(args) == 3:
+		result, err := s.Exec(ctx, args[1], args[2])
+		if err != nil {
+			return err
+		}
+		os.Stdout.Write(result.Output)
+		if result.Truncated {
+			fmt.Println("\n[output truncated]")
+		}
+		if result.ExitCode != 0 {
+			return fmt.Errorf("[exit code %d]", result.ExitCode)
+		}
+		return nil
+	case args[0] == "delete" && len(args) == 2:
+		return s.Delete(ctx, args[1])
 	}
-	os.Stdout.Write(out.StdoutBytes())
-	os.Stderr.Write(out.StderrBytes())
-	return out.ExitCode(), nil
+	flag.Usage()
+	return fmt.Errorf("invalid command")
 }

@@ -31,8 +31,8 @@ host sends one of them back, the VM learns the secret. Limiting this to the
 headers a service needs, usually `Authorization`, makes that harder.
 
 * microsandbox supports it: `HeaderFields` in `SecretSubstitution`.
-* Small change with a real benefit, so a candidate for the first version.
-  `Authorization` could be the default.
+* Small change with a real benefit, so do this early. `Authorization` could be
+  the default.
 
 ### Secrets in the URL or body
 
@@ -61,12 +61,6 @@ For services at home such as a Git server or a database.
 * Only single addresses with a port, never whole networks. The router, the host
   itself and cloud metadata addresses should stay blocked.
 * An agent that reads something malicious could attack these services.
-
-### Restrict DNS to the allowed hosts
-
-A VM with a host list cannot connect to other hosts, but it can resolve any name
-(tested). Small amounts of data can leave the VM that way. To be looked at with
-the sessions; if microsandbox has no setting for it, it stays on this list.
 
 ### Wildcards and other ports
 
