@@ -1,9 +1,10 @@
 #   openssl rand -hex 32 > secrets/token
-#   podman compose up --build
+#   podman compose up
 # The server is then at http://localhost:8080/mcp
 services:
   microkeeper:
-    build: ..
+    image: ghcr.io/janstuemmel/microkeeper:latest
+    # build: .. # instead of image: build it yourself
     init: true
     ports:
       - 127.0.0.1:8080:8080

@@ -19,10 +19,11 @@ You need Linux with KVM and Podman. Your user must be in the `kvm` group, and th
 group must be active in your terminal (`id -nG`), otherwise no VM starts.
 
 ```sh
-cd example
+git clone https://github.com/janstuemmel/microkeeper.git
+cd microkeeper/example
 openssl rand -hex 32 > secrets/token
 echo none | tee secrets/github_token secrets/npm_token # or your real tokens
-podman compose up --build -d
+podman compose up -d
 ```
 
 The server is now at `http://localhost:8080/mcp`.
@@ -67,7 +68,7 @@ The matching `compose.yaml`:
 ```yaml
 services:
   microkeeper:
-    build: .. # path to this repository
+    image: ghcr.io/janstuemmel/microkeeper:latest
     init: true
     ports:
       - 127.0.0.1:8080:8080
