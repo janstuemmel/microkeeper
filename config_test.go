@@ -52,9 +52,11 @@ func TestExampleConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The real token is not in git, so use the one from this test.
+	// The real tokens are not in git, so use the ones from this test.
 	config := strings.ReplaceAll(string(data), "secrets/", "")
-	config = strings.ReplaceAll(config, "file: demo_token", "file: short")
+	for _, name := range []string{"demo_token", "github_token", "npm_token"} {
+		config = strings.ReplaceAll(config, "file: "+name, "file: short")
+	}
 	if _, err := load(t, config); err != nil {
 		t.Fatal(err)
 	}

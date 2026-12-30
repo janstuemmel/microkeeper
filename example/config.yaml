@@ -31,6 +31,21 @@ environments:
       # internet: true # instead of allow: everything public
     secrets: [DEMO_TOKEN]
 
+  workspace:
+    description: >-
+      Ubuntu for general work, as user agent with passwordless sudo. Installed:
+      git, gh, Node.js, Go, Python 3, gcc. gh is logged in. Run this once to use
+      private GitHub repositories over HTTPS: gh auth setup-git
+      And this once for private npm packages:
+      echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > ~/.npmrc
+    image: docker.io/docker/sandbox-templates:shell
+    cpus: 4
+    memory: 4g
+    disk: 20g
+    network:
+      internet: true
+    secrets: [GITHUB_TOKEN, NPM_TOKEN]
+
 # The VM only sees a placeholder. The real value is inserted into HTTPS request
 # headers to the allowed hosts. Only allow hosts you trust: a host that sends
 # the value back, like this echo service, reveals it to the VM.
@@ -38,3 +53,11 @@ secrets:
   DEMO_TOKEN:
     file: secrets/demo_token
     allow: [postman-echo.com]
+  # Use a fine-grained token that only covers the repositories you need. The VM
+  # cannot read it, but it can do everything the token allows.
+  GITHUB_TOKEN: # gh uses this name automatically
+    file: secrets/github_token
+    allow: [github.com, api.github.com]
+  NPM_TOKEN:
+    file: secrets/npm_token
+    allow: [registry.npmjs.org]
