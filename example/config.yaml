@@ -29,7 +29,8 @@ environments:
     network: # without this block the VM has no network
       allow: [registry.npmjs.org, postman-echo.com] # HTTPS only
       # internet: true # instead of allow: everything public
-    secrets: [DEMO_TOKEN]
+    secrets:
+      DEMO_TOKEN: # empty: use the default from below
 
   workspace:
     description: >-
@@ -44,8 +45,20 @@ environments:
     disk: 20g
     network:
       internet: true
-    secrets: [GITHUB_TOKEN, NPM_TOKEN]
+    secrets:
+      GITHUB_TOKEN:
+      NPM_TOKEN:
+      # Another token, only for this environment. allow comes from the default:
+      # GITHUB_TOKEN:
+      #   file: secrets/github_work
+      # A secret without a default needs both:
+      # JIRA_TOKEN:
+      #   file: secrets/jira_token
+      #   allow: [example.atlassian.net]
 
+# Defaults. An environment only gets the secrets it lists, and can replace file or
+# allow with its own.
+#
 # The VM only sees a placeholder. The real value is inserted into HTTPS request
 # headers to the allowed hosts. Only allow hosts you trust: a host that sends
 # the value back, like this echo service, reveals it to the VM.

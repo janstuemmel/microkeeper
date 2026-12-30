@@ -28,7 +28,7 @@ func testSessions(t *testing.T, maxRunning, maxSessions int, e Environment) *Ses
 		MaxSessions:  maxSessions,
 		Environments: map[string]*Environment{"test": &e},
 	}
-	if err := c.checkEnvironment("test"); err != nil {
+	if err := c.checkEnvironment("test", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := msb.EnsureRuntime(t.Context(), msb.RuntimeConfig{}, msb.InstallOptions{}); err != nil {

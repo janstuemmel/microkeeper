@@ -113,9 +113,9 @@ func describeEnvironments(c *Config) string {
 		default:
 			b.WriteString("  network: none\n")
 		}
-		for _, secret := range e.Secrets {
+		for _, name := range slices.Sorted(maps.Keys(e.Secrets)) {
 			fmt.Fprintf(&b, "  secret: $%s holds a placeholder. Send it in a request header, "+
-				"it is replaced by the real value for %s\n", secret, strings.Join(c.Secrets[secret].Allow, ", "))
+				"it is replaced by the real value for %s\n", name, strings.Join(e.Secrets[name].Allow, ", "))
 		}
 	}
 	return b.String()

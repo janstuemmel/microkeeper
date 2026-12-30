@@ -29,7 +29,7 @@ type Config struct {
 	MaxSessions int `yaml:"max_sessions"` // including stopped VMs
 
 	Environments map[string]*Environment `yaml:"environments"`
-	Secrets      map[string]*Secret      `yaml:"secrets"`
+	Secrets      map[string]*Secret      `yaml:"secrets"` // defaults, environments have to ask for them
 
 	token secretValue
 }
@@ -45,7 +45,11 @@ type Environment struct {
 	MaxDuration time.Duration `yaml:"max_duration"` // stop the VM in any case
 	DeleteAfter time.Duration `yaml:"delete_after"` // delete a stopped VM
 	Network     Network       `yaml:"network"`
-	Secrets     []string      `yaml:"secrets"`
+
+	// Secrets by name of the environment variable. In the file, an empty entry
+	// stands for the default with that name, and file or allow replace only that
+	// part of it. After loadConfig every entry is complete.
+	Secrets map[string]*Secret `yaml:"secrets"`
 }
 
 // Network lists what a VM can reach. The zero value means no network at all.
@@ -139,7 +143,7 @@ func (c *Config) check(dir string) error {
 	}
 	// Sorted, so that the same mistake always gives the same message.
 	for _, name := range slices.Sorted(maps.Keys(c.Secrets)) {
-		if err := c.checkSecret(name, dir); err != nil {
+		if err := c.Secrets[name].load(name, dir); err != nil {
 			return fmt.Errorf("secrets.%s: %w", name, err)
 		}
 	}
@@ -147,7 +151,7 @@ func (c *Config) check(dir string) error {
 		return errors.New("environments: at least one is required")
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.Environments)) {
-		if err := c.checkEnvironment(name); err != nil {
+		if err := c.checkEnvironment(name, dir); err != nil {
 			return fmt.Errorf("environments.%s: %w", name, err)
 		}
 	}
@@ -184,8 +188,8 @@ func (c *Config) checkAuth(dir string) (err error) {
 	return nil
 }
 
-func (c *Config) checkSecret(name, dir string) (err error) {
-	s := c.Secrets[name]
+// load checks a secret and reads its file.
+func (s *Secret) load(name, dir string) (err error) {
 	if !secretName.MatchString(name) {
 		return errors.New("the name must look like an environment variable, for example API_TOKEN")
 	}
@@ -202,7 +206,7 @@ func (c *Config) checkSecret(name, dir string) (err error) {
 	return err
 }
 
-func (c *Config) checkEnvironment(name string) error {
+func (c *Config) checkEnvironment(name, dir string) error {
 	e := c.Environments[name]
 	if !environmentName.MatchString(name) {
 		return errors.New("the name may only contain a-z, 0-9 and -, up to 32 characters")
@@ -229,21 +233,44 @@ func (c *Config) checkEnvironment(name string) error {
 	if err := checkDomains(e.Network.Allow); err != nil {
 		return fmt.Errorf("network.allow: %w", err)
 	}
-	for i, name := range e.Secrets {
-		secret, ok := c.Secrets[name]
-		if !ok {
-			return fmt.Errorf("secrets: %q is not defined", name)
+	for _, name := range slices.Sorted(maps.Keys(e.Secrets)) {
+		secret := withDefault(e.Secrets[name], c.Secrets[name])
+		if secret == nil {
+			return fmt.Errorf("secrets.%s: there is no default with this name, set file and allow", name)
 		}
-		if slices.Contains(e.Secrets[:i], name) {
-			return fmt.Errorf("secrets: %q is listed twice", name)
+		if err := secret.load(name, dir); err != nil {
+			return fmt.Errorf("secrets.%s: %w", name, err)
 		}
 		for _, host := range secret.Allow {
 			if !e.Network.Internet && !slices.Contains(e.Network.Allow, host) {
-				return fmt.Errorf("secrets: %s is for %s, which network does not allow", name, host)
+				return fmt.Errorf("secrets.%s: network does not allow %s", name, host)
 			}
 		}
+		e.Secrets[name] = secret
 	}
 	return nil
+}
+
+// withDefault returns a copy of own in which missing fields come from def.
+// Both can be nil. A list of hosts is replaced, never extended, so that nobody
+// sends a secret to more hosts than the environment shows.
+func withDefault(own, def *Secret) *Secret {
+	if own == nil && def == nil {
+		return nil
+	}
+	var s Secret
+	if def != nil {
+		s = *def
+	}
+	if own != nil {
+		if own.File != "" {
+			s.File = own.File
+		}
+		if own.Allow != nil {
+			s.Allow = own.Allow
+		}
+	}
+	return &s
 }
 
 func setDefault[T comparable](field *T, value T) {

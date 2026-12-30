@@ -12,8 +12,8 @@ import (
 func serverConfig() *Config {
 	token := testToken
 	return &Config{Auth: "token", token: secretValue{&token}, Environments: map[string]*Environment{
-		"node": {Description: "Node.js", Network: Network{Allow: []string{"a.de"}}, Secrets: []string{"KEY"}},
-	}, Secrets: map[string]*Secret{"KEY": {Allow: []string{"a.de"}, value: secretValue{&token}}}}
+		"node": {Description: "Node.js", Network: Network{Allow: []string{"a.de"}}, Secrets: map[string]*Secret{"KEY": {Allow: []string{"a.de"}, value: secretValue{&token}}}},
+	}}
 }
 
 func TestAccess(t *testing.T) {

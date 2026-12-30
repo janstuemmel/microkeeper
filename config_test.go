@@ -19,6 +19,7 @@ func load(t *testing.T, config string) (*Config, error) {
 		"config.yaml": config,
 		"token":       testToken + "\n",
 		"short":       "hunter2",
+		"other":       "hunter3",
 		"empty":       "\n",
 		"two-lines":   "hunter2\nX-Injected: yes",
 	} {
@@ -92,12 +93,18 @@ func TestInvalidConfig(t *testing.T) {
 		"any host":           {auth + `environments: {node: {image: node, network: {allow: ["*"]}}}`, "domain name"},
 		"address as host":    {auth + "environments: {node: {image: node, network: {allow: [10.0.0.1]}}}", "domain name"},
 		"network as host":    {auth + "environments: {node: {image: node, network: {allow: [10.0.0.0/8]}}}", "domain name"},
-		"unknown secret":     {auth + "environments: {node: {image: node, secrets: [NOPE]}}", "not defined"},
-		"secret any host":    {auth + "secrets: {KEY: {file: short}}" + env, "at least one host"},
-		"secret two lines":   {auth + "secrets: {KEY: {file: two-lines, allow: [a.de]}}" + env, "single line"},
-		"secret name":        {auth + "secrets: {my-key: {file: short, allow: [a.de]}}" + env, "environment variable"},
+		"no default":         {auth + "environments: {node: {image: node, secrets: {NOPE: }}}", "no default"},
+		"own secret, no host": {auth + "environments: {node: {image: node, secrets: {KEY: {file: short}}}}",
+			"at least one host"},
+		"own secret, no file": {auth + "environments: {node: {image: node, secrets: {KEY: {allow: [a.de]}}}}",
+			"file is required"},
+		"default without hosts": {auth + "secrets: {KEY: {file: short, allow: [a.de]}}\n" +
+			"environments: {node: {image: node, secrets: {KEY: {allow: []}}}}", "at least one host"},
+		"secret any host":  {auth + "secrets: {KEY: {file: short}}" + env, "at least one host"},
+		"secret two lines": {auth + "secrets: {KEY: {file: two-lines, allow: [a.de]}}" + env, "single line"},
+		"secret name":      {auth + "secrets: {my-key: {file: short, allow: [a.de]}}" + env, "environment variable"},
 		"secret not reachable": {auth + "secrets: {KEY: {file: short, allow: [a.de]}}\n" +
-			"environments: {node: {image: node, secrets: [KEY], network: {allow: [b.de]}}}", "does not allow"},
+			"environments: {node: {image: node, secrets: {KEY: }, network: {allow: [b.de]}}}", "does not allow"},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -112,6 +119,41 @@ func TestInvalidConfig(t *testing.T) {
 				t.Errorf("error contains a secret: %q", err)
 			}
 		})
+	}
+}
+
+func TestSecretsPerEnvironment(t *testing.T) {
+	c, err := load(t, `
+token_file: token
+secrets:
+  KEY: {file: short, allow: [a.de]}
+environments:
+  none: {image: node}
+  default: {image: node, network: {internet: true}, secrets: {KEY: }}
+  file: {image: node, network: {internet: true}, secrets: {KEY: {file: other}}}
+  hosts: {image: node, network: {internet: true}, secrets: {KEY: {allow: [b.de]}}}
+  own: {image: node, network: {internet: true}, secrets: {OWN: {file: other, allow: [c.de]}}}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for environment, want := range map[string]string{
+		"none":    "",
+		"default": "KEY=hunter2 for [a.de]",
+		"file":    "KEY=hunter3 for [a.de]",
+		"hosts":   "KEY=hunter2 for [b.de]",
+		"own":     "OWN=hunter3 for [c.de]",
+	} {
+		var got string
+		for name, s := range c.Environments[environment].Secrets {
+			got += fmt.Sprintf("%s=%s for %v", name, s.value.reveal(), s.Allow)
+		}
+		if got != want {
+			t.Errorf("%s: got %q, want %q", environment, got, want)
+		}
+	}
+	if s := c.Secrets["KEY"]; s.value.reveal() != "hunter2" || s.Allow[0] != "a.de" {
+		t.Error("an environment changed the default")
 	}
 }
 

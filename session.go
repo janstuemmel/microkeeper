@@ -74,7 +74,7 @@ func (s *Sessions) Create(ctx context.Context, environment string) (key string, 
 	}
 	defer s.release(name)
 
-	vm, err := msb.CreateSandbox(ctx, name, vmOptions(s.config, e)...)
+	vm, err := msb.CreateSandbox(ctx, name, vmOptions(e)...)
 	if err != nil {
 		// Nobody will ever know this key, so do not leave anything behind.
 		return "", errors.Join(fmt.Errorf("create VM: %w", err), destroy(name))

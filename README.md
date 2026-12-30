@@ -44,9 +44,12 @@ environments:
     disk: 20g
     network:
       internet: true # or allow: [github.com], without network there is none
-    secrets: [GITHUB_TOKEN, NPM_TOKEN]
+    secrets:
+      GITHUB_TOKEN: # empty: use the default
+      NPM_TOKEN:
+        file: secrets/npm_work # own value, allow comes from the default
 
-secrets:
+secrets: # defaults
   GITHUB_TOKEN: # used by gh, and by git after: gh auth setup-git
     file: secrets/github_token
     allow: [github.com, api.github.com]
@@ -55,7 +58,9 @@ secrets:
     allow: [registry.npmjs.org]
 ```
 
-Every secret file must exist, otherwise the server does not start.
+An environment only gets the secrets it lists. It can use a default, replace its
+`file` or `allow`, or define a secret of its own with both. Every secret file must
+exist, otherwise the server does not start.
 
 The matching `compose.yaml`:
 

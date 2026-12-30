@@ -5,7 +5,7 @@ import (
 )
 
 // vmOptions translates an environment into microsandbox settings.
-func vmOptions(c *Config, e *Environment) []msb.SandboxOption {
+func vmOptions(e *Environment) []msb.SandboxOption {
 	options := []msb.SandboxOption{
 		msb.WithImage(e.Image),
 		msb.WithCPUs(e.CPUs),
@@ -24,8 +24,7 @@ func vmOptions(c *Config, e *Environment) []msb.SandboxOption {
 		// the encrypted request is really meant for that host.
 		options = append(options, msb.WithInterceptTLS())
 	}
-	for _, name := range e.Secrets {
-		secret := c.Secrets[name]
+	for name, secret := range e.Secrets {
 		options = append(options, msb.WithSecrets(
 			msb.Secret.Env(name, secret.value.reveal(), msb.SecretEnvOptions{Allow: secret.Allow})))
 	}
