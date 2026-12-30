@@ -77,6 +77,10 @@ type editInput struct {
 	ReplaceAll bool   `json:"replace_all,omitempty" jsonschema:"replace every occurrence"`
 }
 
+type statusInput struct {
+	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
+}
+
 type deleteInput struct {
 	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
 }
@@ -96,6 +100,14 @@ func newMCPServer(s *Sessions) *mcp.Server {
 			return "", err
 		}
 		return "session_key: " + key, nil
+	})
+
+	addTool(server, &mcp.Tool{
+		Name:        "session_status",
+		Description: "Show whether the VM of a session is running, when it is stopped and when its files are deleted.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &no},
+	}, func(ctx context.Context, in statusInput) (string, error) {
+		return s.Status(ctx, in.SessionKey)
 	})
 
 	addTool(server, &mcp.Tool{

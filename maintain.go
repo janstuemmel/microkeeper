@@ -10,10 +10,6 @@ import (
 	msb "github.com/superradcompany/microsandbox/sdk/go"
 )
 
-// deleteAfterLabel stores delete_after in the VM when it is created. Like the
-// other settings, it does not change for existing sessions.
-const deleteAfterLabel = "delete_after"
-
 // Maintain looks after the VMs until ctx ends: it keeps those with running jobs
 // awake and deletes those that were not used for a long time.
 func (s *Sessions) Maintain(ctx context.Context) {
@@ -101,15 +97,9 @@ func (s *Sessions) deleteIfExpired(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	labels := config.Spec.Labels
-	if labels["app"] != vmLabel["app"] {
-		return fmt.Errorf("labels of %s are not available", name) // better keep it
-	}
-	deleteAfter := defaultDeleteAfter // for VMs from before the label existed
-	if label, ok := labels[deleteAfterLabel]; ok {
-		if deleteAfter, err = time.ParseDuration(label); err != nil {
-			return fmt.Errorf("label of %s: %w", name, err)
-		}
+	deleteAfter, err := readDeleteAfter(config.Spec.Labels)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
 	}
 	stopped := time.Since(*info.UpdatedAt)
 	if stopped < deleteAfter {

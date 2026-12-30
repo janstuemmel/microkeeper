@@ -5,7 +5,7 @@ import (
 )
 
 // vmOptions translates an environment into microsandbox settings.
-func vmOptions(e *Environment) []msb.SandboxOption {
+func vmOptions(name string, e *Environment) []msb.SandboxOption {
 	options := []msb.SandboxOption{
 		msb.WithImage(e.Image),
 		msb.WithCPUs(e.CPUs),
@@ -14,6 +14,7 @@ func vmOptions(e *Environment) []msb.SandboxOption {
 		msb.WithIdleTimeout(e.IdleTimeout),
 		msb.WithMaxDuration(e.MaxDuration),
 		msb.WithLabels(vmLabel),
+		msb.WithLabel(environmentLabel, name),
 		msb.WithLabel(deleteAfterLabel, e.DeleteAfter.String()),
 		msb.WithDetached(), // keeps running when microkeeper restarts
 		msb.WithNetwork(networkPolicy(e.Network)),

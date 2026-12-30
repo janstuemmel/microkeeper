@@ -103,6 +103,7 @@ Web clients need a public HTTPS address, so put a reverse proxy in front.
 | Tool | Purpose |
 |---|---|
 | `session_create` | Start a VM and get its session key |
+| `session_status` | Show if the VM runs and when it is stopped or deleted |
 | `exec` | Run a shell command for up to 2 minutes, or longer in the background |
 | `job_status`, `job_output`, `job_kill` | Follow, read or end background jobs |
 | `read_file`, `write_file`, `edit_file` | Work on text files up to 1 MB, without shell quoting |
