@@ -1,0 +1,51 @@
+package main
+
+import (
+	msb "github.com/superradcompany/microsandbox/sdk/go"
+)
+
+// vmOptions translates an environment into microsandbox settings.
+func vmOptions(c *Config, e *Environment) []msb.SandboxOption {
+	options := []msb.SandboxOption{
+		msb.WithImage(e.Image),
+		msb.WithCPUs(e.CPUs),
+		msb.WithMemory(uint32(e.Memory)),
+		msb.WithRootDisk(msb.RootDisk.Managed(uint32(e.Disk))),
+		msb.WithIdleTimeout(e.IdleTimeout),
+		msb.WithMaxDuration(e.MaxDuration),
+		msb.WithLabel("app", "microkeeper"),
+		msb.WithNetwork(networkPolicy(e.Network)),
+		// Never lets a VM reach private addresses, whatever the policy says.
+		msb.WithDeploymentProfile(msb.DeploymentProfileMultiTenant),
+	}
+	for _, name := range e.Secrets {
+		secret := c.Secrets[name]
+		options = append(options, msb.WithSecrets(
+			msb.Secret.Env(name, secret.value.reveal(), msb.SecretEnvOptions{Allow: secret.Allow})))
+	}
+	return options
+}
+
+func networkPolicy(n Network) *msb.NetworkConfig {
+	if n.Internet {
+		return msb.NetworkPolicy.FromProfiles(msb.NetworkProfilePublic)
+	}
+	if len(n.Allow) == 0 {
+		return msb.NetworkPolicy.None()
+	}
+	policy := &msb.NetworkConfig{
+		DefaultEgress:  msb.PolicyActionDeny,
+		DefaultIngress: msb.PolicyActionDeny,
+		Rules:          []msb.PolicyRule{msb.Rule.AllowDNS()},
+	}
+	for _, host := range n.Allow {
+		policy.Rules = append(policy.Rules, msb.PolicyRule{
+			Action:      msb.PolicyActionAllow,
+			Direction:   msb.PolicyDirectionEgress,
+			Destination: host,
+			Protocol:    msb.PolicyProtocolTCP,
+			Port:        "443",
+		})
+	}
+	return policy
+}

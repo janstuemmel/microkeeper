@@ -16,4 +16,4 @@ ENV MSB_HOME=/data \
     MSB_LIBKRUNFW_PATH=/usr/local/lib/libkrunfw.so.5.6.1
 RUN mkdir -m 700 /data
 VOLUME /data
-ENTRYPOINT ["microkeeper"]
+ENTRYPOINT ["microkeeper", "-config", "/etc/microkeeper/config.yaml"]

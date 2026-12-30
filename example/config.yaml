@@ -1,0 +1,37 @@
+# Example for microkeeper. Relative paths start at the directory of this file.
+
+listen: 127.0.0.1:8080
+
+# Clients must send this token. Create it once:
+#   openssl rand -hex 32 > secrets/token
+token_file: secrets/token
+
+# Without a token, for local use or behind a proxy that does the login:
+# auth: none
+# allowed_hosts: [localhost]
+
+max_running: 10  # VMs running at the same time
+max_sessions: 50 # including stopped VMs
+
+environments:
+  node:
+    description: Node.js 26 with npm
+    image: docker.io/library/node:26-slim
+    cpus: 2
+    memory: 2g
+    disk: 4g
+    idle_timeout: 30m  # stop the VM when unused, files are kept
+    max_duration: 8h   # stop the VM in any case
+    delete_after: 168h # delete a VM that was stopped for 7 days
+    network: # without this block the VM has no network
+      allow: [registry.npmjs.org, postman-echo.com] # HTTPS only
+      # internet: true # instead of allow: everything public
+    secrets: [DEMO_TOKEN]
+
+# The VM only sees a placeholder. The real value is inserted into HTTPS request
+# headers to the allowed hosts. Only allow hosts you trust: a host that sends
+# the value back, like this echo service, reveals it to the VM.
+secrets:
+  DEMO_TOKEN:
+    file: secrets/demo_token
+    allow: [postman-echo.com]

@@ -1,1 +1,3 @@
 /microkeeper
+/example/secrets/*
+!/example/secrets/demo_token
