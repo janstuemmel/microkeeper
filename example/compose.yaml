@@ -1,0 +1,25 @@
+# Step 1: runs the checks once and exits.
+#   podman compose up --build
+services:
+  microkeeper:
+    build: ..
+    command: [/run/secrets/demo_token]
+    devices:
+      - /dev/kvm
+    # Podman: pass on your own membership in the kvm group. It must be active in
+    # your login session, check with: id -nG
+    # Docker (untested): remove these two lines, the container runs as real root.
+    group_add:
+      - keep-groups
+    volumes:
+      - ./secrets:/run/secrets:ro
+      - data:/data # VMs, image cache and copies of the secrets
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges
+
+volumes:
+  data:
