@@ -17,7 +17,6 @@ const (
 	wakeTimeout    = time.Minute     // for starting a stopped VM
 	commandTimeout = 2 * time.Minute // for a single command
 	cleanupTimeout = 30 * time.Second
-	maxOutput      = 256 << 10 // bytes kept per command, the rest is dropped
 )
 
 // userError is an error whose text may be shown to the chat. Other errors can
@@ -129,20 +128,21 @@ func (s *Sessions) count(ctx context.Context) (total, running int, err error) {
 
 // Result is the outcome of a command.
 type Result struct {
-	Output    []byte // stdout and stderr as they arrived
-	Truncated bool
-	ExitCode  int
+	Output   []byte // stdout and stderr as they arrived
+	Dropped  int    // bytes missing in the middle of Output
+	ExitCode int
 }
 
 // Exec runs a shell command in the VM of a session and starts the VM if needed.
 func (s *Sessions) Exec(ctx context.Context, key, command string) (*Result, error) {
-	return s.run(ctx, key, maxOutput, func(ctx context.Context, vm *msb.Sandbox) (*msb.ExecHandle, error) {
+	return s.run(ctx, key, maxExecOutput, func(ctx context.Context, vm *msb.Sandbox) (*msb.ExecHandle, error) {
 		return vm.ShellStream(ctx, command)
 	})
 }
 
 // run starts a process in the VM of a session and waits for its end. It keeps
-// up to limit bytes of output, because a VM could send any amount.
+// the first and last bytes of the output, up to an even limit in total, because
+// a VM could send any amount.
 func (s *Sessions) run(ctx context.Context, key string, limit int,
 	start func(context.Context, *msb.Sandbox) (*msb.ExecHandle, error)) (*Result, error) {
 	vm, err := s.wake(ctx, vmName(key))
@@ -160,6 +160,11 @@ func (s *Sessions) run(ctx context.Context, key string, limit int,
 	defer process.Close()
 
 	result := &Result{}
+	cut := func() {
+		var dropped int
+		result.Output, dropped = cutMiddle(result.Output, limit)
+		result.Dropped += dropped
+	}
 	for {
 		event, err := process.Recv(ctx)
 		if err != nil {
@@ -172,15 +177,16 @@ func (s *Sessions) run(ctx context.Context, key string, limit int,
 		}
 		switch event.Kind {
 		case msb.ExecEventStdout, msb.ExecEventStderr:
-			// Keep reading after the limit, otherwise the command would block.
-			data := event.Data[:min(len(event.Data), limit-len(result.Output))]
-			result.Output = append(result.Output, data...)
-			result.Truncated = result.Truncated || len(data) < len(event.Data)
+			result.Output = append(result.Output, event.Data...)
+			if len(result.Output) > 2*limit { // not every time, it copies
+				cut()
+			}
 		case msb.ExecEventExited:
 			result.ExitCode = event.ExitCode
 		case msb.ExecEventFailed:
 			return nil, userError("command did not start: " + event.Failure.Message)
 		case msb.ExecEventDone:
+			cut()
 			return result, nil
 		}
 	}

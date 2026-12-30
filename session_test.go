@@ -231,8 +231,8 @@ func TestOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Output) != maxOutput || !result.Truncated {
-		t.Errorf("got %d bytes, truncated: %v", len(result.Output), result.Truncated)
+	if len(result.Output) != maxExecOutput || result.Dropped != 20000000-maxExecOutput {
+		t.Errorf("got %d bytes, dropped: %d", len(result.Output), result.Dropped)
 	}
 
 	// Giving up on a command also ends it in the VM.

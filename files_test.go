@@ -19,7 +19,7 @@ func TestNumberLines(t *testing.T) {
 		"after end":   {"a\n", 2, 0, "!only has 1 lines"},
 		"negative":    {"a\n", -1, 0, "!must be positive"},
 		"binary":      {"a\x00b", 0, 0, "!binary"},
-		"long line":   {strings.Repeat("x", maxOutput+1), 0, 0, "!too long"},
+		"long line":   {strings.Repeat("x", maxReadText+1), 0, 0, "!too long"},
 	} {
 		got, err := numberLines([]byte(test.data), test.offset, test.limit)
 		if want, ok := strings.CutPrefix(test.want, "!"); ok {

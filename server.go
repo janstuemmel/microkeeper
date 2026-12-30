@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -23,7 +24,8 @@ const instructions = `microkeeper gives you a private Linux microVM.
 Call session_create once and keep the session key it returns. Pass that key to
 every other call. Nobody else has it, and it cannot be recovered when lost.
 Files stay until the session is deleted or expires. An unused VM is stopped,
-which ends its processes, and starts again on the next call.
+which ends its processes, and starts again on the next call. Background jobs
+keep it running for a limited time.
 Call session_delete when the VM is no longer needed.`
 
 type createInput struct {
@@ -33,6 +35,25 @@ type createInput struct {
 type execInput struct {
 	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
 	Command    string `json:"command" jsonschema:"shell command. cd and export only last for this one command"`
+	Background bool   `json:"background,omitempty" jsonschema:"return a job_id at once instead of waiting for the end"`
+}
+
+type jobStatusInput struct {
+	SessionKey  string `json:"session_key" jsonschema:"key returned by session_create"`
+	JobID       string `json:"job_id,omitempty" jsonschema:"leave out to list all jobs"`
+	WaitSeconds int    `json:"wait_seconds,omitempty" jsonschema:"wait up to this long for the job to end, at most 120"`
+}
+
+type jobOutputInput struct {
+	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
+	JobID      string `json:"job_id"`
+	Head       int    `json:"head,omitempty" jsonschema:"show the first lines"`
+	Tail       int    `json:"tail,omitempty" jsonschema:"show the last lines, default 100"`
+}
+
+type jobKillInput struct {
+	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
+	JobID      string `json:"job_id"`
 }
 
 type readInput struct {
@@ -80,14 +101,52 @@ func newMCPServer(s *Sessions) *mcp.Server {
 	addTool(server, &mcp.Tool{
 		Name: "exec",
 		Description: fmt.Sprintf("Run a shell command in the VM of a session. Returns stdout, stderr and the exit code. "+
-			"Commands are killed after %s.", commandTimeout),
+			"Long output is shortened and saved to a file in the VM. "+
+			"Commands are killed after %s. Use background for longer ones and for servers, "+
+			"and redirect their output to a file if there is much of it.", commandTimeout),
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &yes},
 	}, func(ctx context.Context, in execInput) (string, error) {
+		if in.Background {
+			id, err := s.StartJob(ctx, in.SessionKey, in.Command)
+			if err != nil {
+				return "", err
+			}
+			return "job_id: " + id, nil
+		}
 		result, err := s.Exec(ctx, in.SessionKey, in.Command)
 		if err != nil {
 			return "", err
 		}
-		return formatResult(result), nil
+		return s.execText(ctx, in.SessionKey, result), nil
+	})
+
+	addTool(server, &mcp.Tool{
+		Name: "job_status",
+		Description: "Show the state and the last line of output of a background job, or list all jobs of a session. " +
+			"Can wait for the end of a job.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &no},
+	}, func(ctx context.Context, in jobStatusInput) (string, error) {
+		if in.JobID == "" {
+			return s.ListJobs(ctx, in.SessionKey)
+		}
+		wait := time.Duration(min(max(in.WaitSeconds, 0), 120)) * time.Second
+		return s.JobStatus(ctx, in.SessionKey, in.JobID, wait)
+	})
+
+	addTool(server, &mcp.Tool{
+		Name:        "job_output",
+		Description: "Show the first or last lines a background job has written. Use job_status to follow a job.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &no},
+	}, func(ctx context.Context, in jobOutputInput) (string, error) {
+		return s.JobOutput(ctx, in.SessionKey, in.JobID, in.Head, in.Tail)
+	})
+
+	addTool(server, &mcp.Tool{
+		Name:        "job_kill",
+		Description: "End a background job and the processes it started.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &yes, IdempotentHint: true, OpenWorldHint: &no},
+	}, func(ctx context.Context, in jobKillInput) (string, error) {
+		return s.KillJob(ctx, in.SessionKey, in.JobID)
 	})
 
 	addTool(server, &mcp.Tool{
@@ -169,23 +228,13 @@ func describeEnvironments(c *Config) string {
 		default:
 			b.WriteString("  network: none\n")
 		}
+		fmt.Fprintf(&b, "  time: the VM is stopped %s after its start, which ends all jobs. Files stay\n", durationText(e.MaxDuration))
 		for _, name := range slices.Sorted(maps.Keys(e.Secrets)) {
 			fmt.Fprintf(&b, "  secret: $%s holds a placeholder. Send it in a request header, "+
 				"it is replaced by the real value for %s\n", name, strings.Join(e.Secrets[name].Allow, ", "))
 		}
 	}
 	return b.String()
-}
-
-func formatResult(r *Result) string {
-	text := strings.ToValidUTF8(string(r.Output), "\uFFFD")
-	if text != "" && !strings.HasSuffix(text, "\n") {
-		text += "\n"
-	}
-	if r.Truncated {
-		text += fmt.Sprintf("[output truncated after %d KB]\n", maxOutput>>10)
-	}
-	return text + fmt.Sprintf("[exit code %d]", r.ExitCode)
 }
 
 // newHandler serves MCP on /mcp. A request has to pass all checks in this

@@ -102,11 +102,16 @@ Web clients need a public HTTPS address, so put a reverse proxy in front.
 | Tool | Purpose |
 |---|---|
 | `session_create` | Start a VM and get its session key |
-| `exec` | Run a shell command, for up to 2 minutes |
+| `exec` | Run a shell command for up to 2 minutes, or longer in the background |
+| `job_status`, `job_output`, `job_kill` | Follow, read or end background jobs |
 | `read_file`, `write_file`, `edit_file` | Work on text files up to 1 MB, without shell quoting |
 | `session_delete` | Delete the VM and its files |
 
-An unused VM is stopped and starts again with the next command.
+An unused VM is stopped and starts again with the next command. Background jobs keep
+it running, but not longer than `max_duration`.
+
+Tools return short results to save context. Long output of `exec` is saved to a file
+in the VM, where the chat can search it.
 
 ## Look into a session
 

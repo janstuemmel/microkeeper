@@ -46,9 +46,11 @@ func serve(ctx context.Context, c *Config) error {
 	if _, err := msb.EnsureRuntime(ctx, msb.RuntimeConfig{}, msb.InstallOptions{}); err != nil {
 		return fmt.Errorf("install runtime: %w", err)
 	}
+	sessions := newSessions(c)
+	go sessions.KeepJobsAwake(ctx)
 	server := &http.Server{
 		Addr:              c.Listen,
-		Handler:           newHandler(c, newSessions(c)),
+		Handler:           newHandler(c, sessions),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,

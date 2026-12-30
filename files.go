@@ -75,7 +75,7 @@ func (s *Sessions) script(ctx context.Context, key, script, path string, stdin [
 		return nil, userError("path is empty or invalid")
 	}
 	args = append([]string{"-c", script, "sh", path}, args...)
-	result, err := s.run(ctx, key, maxFile+1, func(ctx context.Context, vm *msb.Sandbox) (*msb.ExecHandle, error) {
+	result, err := s.run(ctx, key, maxFile+2, func(ctx context.Context, vm *msb.Sandbox) (*msb.ExecHandle, error) {
 		return vm.ExecStream(ctx, "sh", args, msb.WithExecStdinBytes(stdin))
 	})
 	if err != nil {
@@ -103,14 +103,14 @@ func numberLines(data []byte, offset, limit int) (string, error) {
 	if offset < 1 || limit < 1 {
 		return "", userError("offset and limit must be positive")
 	}
-	lines := strings.Split(strings.TrimSuffix(strings.ToValidUTF8(string(data), "\uFFFD"), "\n"), "\n")
+	lines := strings.Split(strings.TrimSuffix(validText(data), "\n"), "\n")
 	if offset > len(lines) {
 		return "", userError(fmt.Sprintf("the file only has %d lines", len(lines)))
 	}
 	var b strings.Builder
 	next := offset - 1
 	for ; next < len(lines) && limit > 0; next, limit = next+1, limit-1 {
-		if b.Len()+len(lines[next]) > maxOutput {
+		if b.Len()+len(lines[next]) > maxReadText {
 			if b.Len() == 0 {
 				return "", userError(fmt.Sprintf("line %d is too long, use exec with cut or head", offset))
 			}
