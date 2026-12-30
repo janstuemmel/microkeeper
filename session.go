@@ -136,6 +136,15 @@ type Result struct {
 
 // Exec runs a shell command in the VM of a session and starts the VM if needed.
 func (s *Sessions) Exec(ctx context.Context, key, command string) (*Result, error) {
+	return s.run(ctx, key, maxOutput, func(ctx context.Context, vm *msb.Sandbox) (*msb.ExecHandle, error) {
+		return vm.ShellStream(ctx, command)
+	})
+}
+
+// run starts a process in the VM of a session and waits for its end. It keeps
+// up to limit bytes of output, because a VM could send any amount.
+func (s *Sessions) run(ctx context.Context, key string, limit int,
+	start func(context.Context, *msb.Sandbox) (*msb.ExecHandle, error)) (*Result, error) {
 	vm, err := s.wake(ctx, vmName(key))
 	if err != nil {
 		return nil, err
@@ -144,7 +153,7 @@ func (s *Sessions) Exec(ctx context.Context, key, command string) (*Result, erro
 
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	process, err := vm.ShellStream(ctx, command)
+	process, err := start(ctx, vm)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +173,7 @@ func (s *Sessions) Exec(ctx context.Context, key, command string) (*Result, erro
 		switch event.Kind {
 		case msb.ExecEventStdout, msb.ExecEventStderr:
 			// Keep reading after the limit, otherwise the command would block.
-			data := event.Data[:min(len(event.Data), maxOutput-len(result.Output))]
+			data := event.Data[:min(len(event.Data), limit-len(result.Output))]
 			result.Output = append(result.Output, data...)
 			result.Truncated = result.Truncated || len(data) < len(event.Data)
 		case msb.ExecEventExited:

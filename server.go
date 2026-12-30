@@ -35,6 +35,27 @@ type execInput struct {
 	Command    string `json:"command" jsonschema:"shell command. cd and export only last for this one command"`
 }
 
+type readInput struct {
+	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
+	Path       string `json:"path" jsonschema:"absolute, or relative to the directory exec starts in"`
+	Offset     int    `json:"offset,omitempty" jsonschema:"first line to read, default 1"`
+	Limit      int    `json:"limit,omitempty" jsonschema:"number of lines, default 1000"`
+}
+
+type writeInput struct {
+	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
+	Path       string `json:"path" jsonschema:"absolute, or relative to the directory exec starts in"`
+	Content    string `json:"content" jsonschema:"the whole new content"`
+}
+
+type editInput struct {
+	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
+	Path       string `json:"path" jsonschema:"absolute, or relative to the directory exec starts in"`
+	OldText    string `json:"old_text" jsonschema:"exact text to replace, without line numbers. Must occur only once unless replace_all is set"`
+	NewText    string `json:"new_text"`
+	ReplaceAll bool   `json:"replace_all,omitempty" jsonschema:"replace every occurrence"`
+}
+
 type deleteInput struct {
 	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
 }
@@ -67,6 +88,41 @@ func newMCPServer(s *Sessions) *mcp.Server {
 			return "", err
 		}
 		return formatResult(result), nil
+	})
+
+	addTool(server, &mcp.Tool{
+		Name:        "read_file",
+		Description: "Read a text file. Every line starts with its number and a tab, which are not part of the file.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &no},
+	}, func(ctx context.Context, in readInput) (string, error) {
+		data, err := s.ReadFile(ctx, in.SessionKey, in.Path)
+		if err != nil {
+			return "", err
+		}
+		return numberLines(data, in.Offset, in.Limit)
+	})
+
+	addTool(server, &mcp.Tool{
+		Name:        "write_file",
+		Description: "Create or overwrite a file. Missing directories are created. Use edit_file for small changes.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &yes, IdempotentHint: true, OpenWorldHint: &no},
+	}, func(ctx context.Context, in writeInput) (string, error) {
+		if err := s.WriteFile(ctx, in.SessionKey, in.Path, []byte(in.Content)); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("wrote %d bytes to %s", len(in.Content), in.Path), nil
+	})
+
+	addTool(server, &mcp.Tool{
+		Name:        "edit_file",
+		Description: "Replace an exact text in a file.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &no},
+	}, func(ctx context.Context, in editInput) (string, error) {
+		n, err := s.EditFile(ctx, in.SessionKey, in.Path, in.OldText, in.NewText, in.ReplaceAll)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("replaced %d occurrence(s) in %s", n, in.Path), nil
 	})
 
 	addTool(server, &mcp.Tool{

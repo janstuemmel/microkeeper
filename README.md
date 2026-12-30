@@ -103,6 +103,7 @@ Web clients need a public HTTPS address, so put a reverse proxy in front.
 |---|---|
 | `session_create` | Start a VM and get its session key |
 | `exec` | Run a shell command, for up to 2 minutes |
+| `read_file`, `write_file`, `edit_file` | Work on text files up to 1 MB, without shell quoting |
 | `session_delete` | Delete the VM and its files |
 
 An unused VM is stopped and starts again with the next command.
