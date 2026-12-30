@@ -14,6 +14,7 @@ func vmOptions(e *Environment) []msb.SandboxOption {
 		msb.WithIdleTimeout(e.IdleTimeout),
 		msb.WithMaxDuration(e.MaxDuration),
 		msb.WithLabels(vmLabel),
+		msb.WithLabel(deleteAfterLabel, e.DeleteAfter.String()),
 		msb.WithDetached(), // keeps running when microkeeper restarts
 		msb.WithNetwork(networkPolicy(e.Network)),
 		// Never lets a VM reach private addresses, whatever the policy says.

@@ -47,7 +47,7 @@ func serve(ctx context.Context, c *Config) error {
 		return fmt.Errorf("install runtime: %w", err)
 	}
 	sessions := newSessions(c)
-	go sessions.KeepJobsAwake(ctx)
+	go sessions.Maintain(ctx)
 	server := &http.Server{
 		Addr:              c.Listen,
 		Handler:           newHandler(c, sessions),

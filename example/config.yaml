@@ -25,7 +25,7 @@ environments:
     disk: 4g
     idle_timeout: 30m  # stop the VM when unused, files are kept
     max_duration: 8h   # stop the VM in any case
-    delete_after: 168h # delete a VM that was stopped for 7 days
+    delete_after: 168h # delete a VM and its files when it was stopped for 7 days
     network: # without this block the VM has no network
       allow: [registry.npmjs.org, postman-echo.com] # HTTPS only
       # internet: true # instead of allow: everything public

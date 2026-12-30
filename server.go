@@ -228,7 +228,8 @@ func describeEnvironments(c *Config) string {
 		default:
 			b.WriteString("  network: none\n")
 		}
-		fmt.Fprintf(&b, "  time: the VM is stopped %s after its start, which ends all jobs. Files stay\n", durationText(e.MaxDuration))
+		fmt.Fprintf(&b, "  time: the VM is stopped %s after its start, which ends all jobs. "+
+			"Files are deleted when it was not used for %s\n", durationText(e.MaxDuration), durationText(e.DeleteAfter))
 		for _, name := range slices.Sorted(maps.Keys(e.Secrets)) {
 			fmt.Fprintf(&b, "  secret: $%s holds a placeholder. Send it in a request header, "+
 				"it is replaced by the real value for %s\n", name, strings.Join(e.Secrets[name].Allow, ", "))

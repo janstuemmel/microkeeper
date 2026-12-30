@@ -108,7 +108,8 @@ Web clients need a public HTTPS address, so put a reverse proxy in front.
 | `session_delete` | Delete the VM and its files |
 
 An unused VM is stopped and starts again with the next command. Background jobs keep
-it running, but not longer than `max_duration`.
+it running, but not longer than `max_duration`. When a VM was stopped for
+`delete_after` (7 days by default), it is deleted with all files.
 
 Tools return short results to save context. Long output of `exec` is saved to a file
 in the VM, where the chat can search it.

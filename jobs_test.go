@@ -153,7 +153,7 @@ func TestJobKeepsVMAwake(t *testing.T) {
 	s := testSessions(t, 1, 1, Environment{IdleTimeout: 3 * time.Second})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go s.KeepJobsAwake(ctx)
+	go s.Maintain(ctx)
 	key, err := s.Create(ctx, "test")
 	if err != nil {
 		t.Fatal(err)

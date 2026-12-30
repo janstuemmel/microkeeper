@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
@@ -288,59 +287,4 @@ func describeState(info *msb.JobInfo) string {
 		return "[killed]"
 	}
 	return fmt.Sprintf("[exit code %d]", *info.ExitCode)
-}
-
-// KeepJobsAwake prevents that VMs with running jobs are stopped as unused until
-// ctx ends. microsandbox only counts commands and output as use, so a silent
-// job would be cut off. max_duration still applies.
-func (s *Sessions) KeepJobsAwake(ctx context.Context) {
-	interval := time.Minute
-	for _, e := range s.config.Environments {
-		interval = min(interval, e.IdleTimeout/3)
-	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-		if err := touchBusyVMs(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("keep jobs awake: %v", err)
-		}
-	}
-}
-
-func touchBusyVMs(ctx context.Context) error {
-	vms, err := listVMs(ctx)
-	if err != nil {
-		return err
-	}
-	var failed error
-	for _, info := range vms {
-		if info.Status != msb.SandboxStatusRunning {
-			continue
-		}
-		if err := touchIfBusy(ctx, info.Name); err != nil && !errors.Is(err, errUnknownSession) {
-			failed = errors.Join(failed, err)
-		}
-	}
-	return failed
-}
-
-func touchIfBusy(ctx context.Context, name string) error {
-	ctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
-	defer cancel()
-	vm, err := getVM(ctx, name)
-	if err != nil {
-		return err
-	}
-	defer vm.Close()
-	page, err := vm.ListJobs(ctx, msb.WithJobLimit(1)) // only active ones
-	if err != nil || len(page.Items) == 0 {
-		return err
-	}
-	_, err = vm.Touch(ctx)
-	return err
 }

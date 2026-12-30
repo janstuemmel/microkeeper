@@ -97,7 +97,10 @@ func (s *size) UnmarshalText(text []byte) error {
 	return nil
 }
 
-const minTokenLength = 32
+const (
+	minTokenLength     = 32
+	defaultDeleteAfter = 7 * 24 * time.Hour
+)
 
 var (
 	environmentName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -220,7 +223,7 @@ func (c *Config) checkEnvironment(name, dir string) error {
 	setDefault(&e.Disk, 4096)
 	setDefault(&e.IdleTimeout, 30*time.Minute)
 	setDefault(&e.MaxDuration, 8*time.Hour)
-	setDefault(&e.DeleteAfter, 7*24*time.Hour)
+	setDefault(&e.DeleteAfter, defaultDeleteAfter)
 	for _, d := range []time.Duration{e.IdleTimeout, e.MaxDuration, e.DeleteAfter} {
 		if d < time.Second || d%time.Second != 0 {
 			return fmt.Errorf("%s is not a positive number of whole seconds", d)
