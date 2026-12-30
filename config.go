@@ -176,8 +176,10 @@ func (c *Config) checkAuth(dir string) (err error) {
 	default:
 		return fmt.Errorf(`auth: %q is not "token" or "none"`, c.Auth)
 	}
-	if slices.Contains(c.AllowedHosts, "") {
-		return errors.New("allowed_hosts: empty entry")
+	for _, host := range c.AllowedHosts {
+		if host == "" || host != strings.ToLower(host) || strings.ContainsAny(host, "/:* ") {
+			return fmt.Errorf("allowed_hosts: %q must be a lowercase host name without port", host)
+		}
 	}
 	return nil
 }

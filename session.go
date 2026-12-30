@@ -20,11 +20,17 @@ const (
 	maxOutput      = 256 << 10 // bytes kept per command, the rest is dropped
 )
 
-var (
+// userError is an error whose text may be shown to the chat. Other errors can
+// contain details about the host.
+type userError string
+
+func (e userError) Error() string { return string(e) }
+
+const (
 	// The same answer for wrong, deleted and expired keys.
-	errUnknownSession  = errors.New("unknown or expired session, create a new one")
-	errTooManySessions = errors.New("too many sessions, delete one or try again later")
-	errTooManyRunning  = errors.New("too many VMs are running, try again later")
+	errUnknownSession  = userError("unknown or expired session, create a new one")
+	errTooManySessions = userError("too many sessions, delete one or try again later")
+	errTooManyRunning  = userError("too many VMs are running, try again later")
 )
 
 // vmLabel marks our VMs, so that others on the same host are left alone.
@@ -58,7 +64,7 @@ func vmName(key string) string {
 func (s *Sessions) Create(ctx context.Context, environment string) (key string, err error) {
 	e, ok := s.config.Environments[environment]
 	if !ok {
-		return "", fmt.Errorf("unknown environment %q", environment)
+		return "", userError(fmt.Sprintf("unknown environment %q", environment))
 	}
 	key = rand.Text() // 26 characters, at least 128 bits
 	name := vmName(key)
@@ -151,7 +157,7 @@ func (s *Sessions) Exec(ctx context.Context, key, command string) (*Result, erro
 			killCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 			defer cancel()
 			if errors.Is(err, context.DeadlineExceeded) {
-				err = fmt.Errorf("command was killed after %s", commandTimeout)
+				err = userError(fmt.Sprintf("command was killed after %s", commandTimeout))
 			}
 			return nil, errors.Join(err, process.Kill(killCtx))
 		}
@@ -164,7 +170,7 @@ func (s *Sessions) Exec(ctx context.Context, key, command string) (*Result, erro
 		case msb.ExecEventExited:
 			result.ExitCode = event.ExitCode
 		case msb.ExecEventFailed:
-			return nil, fmt.Errorf("command did not start: %s", event.Failure.Message)
+			return nil, userError("command did not start: " + event.Failure.Message)
 		case msb.ExecEventDone:
 			return result, nil
 		}

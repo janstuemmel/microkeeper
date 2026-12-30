@@ -80,6 +80,8 @@ func TestInvalidConfig(t *testing.T) {
 		"unknown auth":       {"auth: no" + env, "auth"},
 		"none without hosts": {"auth: none" + env, "allowed_hosts is required"},
 		"none with token":    {"auth: none\nallowed_hosts: [localhost]\n" + auth + env, "cannot be combined"},
+		"allowed host port":  {"auth: none\nallowed_hosts: [\"localhost:8080\"]" + env, "without port"},
+		"any allowed host":   {"auth: none\nallowed_hosts: [\"*\"]" + env, "without port"},
 		"size without unit":  {auth + "environments: {node: {image: node, memory: 512}}", "invalid size"},
 		"zero size":          {auth + "environments: {node: {image: node, memory: 0g}}", "invalid size"},
 		"negative time":      {auth + "environments: {node: {image: node, idle_timeout: -5m}}", "whole seconds"},

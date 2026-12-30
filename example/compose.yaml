@@ -1,8 +1,12 @@
-# Step 3: checks the config and exits.
+#   openssl rand -hex 32 > secrets/token
 #   podman compose up --build
+# The server is then at http://localhost:8080/mcp
 services:
   microkeeper:
     build: ..
+    init: true
+    ports:
+      - 127.0.0.1:8080:8080
     devices:
       - /dev/kvm
     # Podman: pass on your own membership in the kvm group. It must be active in

@@ -1,0 +1,189 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"log"
+	"maps"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+const maxRequestBody = 4 << 20
+
+const instructions = `microkeeper gives you a private Linux microVM.
+
+Call session_create once and keep the session key it returns. Pass that key to
+every other call. Nobody else has it, and it cannot be recovered when lost.
+Files stay until the session is deleted or expires. An unused VM is stopped,
+which ends its processes, and starts again on the next call.
+Call session_delete when the VM is no longer needed.`
+
+type createInput struct {
+	Environment string `json:"environment" jsonschema:"name of the environment"`
+}
+
+type execInput struct {
+	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
+	Command    string `json:"command" jsonschema:"shell command. cd and export only last for this one command"`
+}
+
+type deleteInput struct {
+	SessionKey string `json:"session_key" jsonschema:"key returned by session_create"`
+}
+
+func newMCPServer(s *Sessions) *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{Name: "microkeeper", Version: "0.1.0"},
+		&mcp.ServerOptions{Instructions: instructions})
+	yes, no := true, false
+
+	addTool(server, &mcp.Tool{
+		Name:        "session_create",
+		Description: "Start a new microVM and get the key of its session.\n\n" + describeEnvironments(s.config),
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &no, OpenWorldHint: &no},
+	}, func(ctx context.Context, in createInput) (string, error) {
+		key, err := s.Create(ctx, in.Environment)
+		if err != nil {
+			return "", err
+		}
+		return "session_key: " + key, nil
+	})
+
+	addTool(server, &mcp.Tool{
+		Name: "exec",
+		Description: fmt.Sprintf("Run a shell command in the VM of a session. Returns stdout, stderr and the exit code. "+
+			"Commands are killed after %s.", commandTimeout),
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &yes},
+	}, func(ctx context.Context, in execInput) (string, error) {
+		result, err := s.Exec(ctx, in.SessionKey, in.Command)
+		if err != nil {
+			return "", err
+		}
+		return formatResult(result), nil
+	})
+
+	addTool(server, &mcp.Tool{
+		Name:        "session_delete",
+		Description: "Delete a session and its VM with all files. This cannot be undone.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &yes, OpenWorldHint: &no},
+	}, func(ctx context.Context, in deleteInput) (string, error) {
+		if err := s.Delete(ctx, in.SessionKey); err != nil {
+			return "", err
+		}
+		return "session deleted", nil
+	})
+	return server
+}
+
+// addTool registers a tool that returns plain text. Clients only see errors
+// that are meant for them, everything else goes to the log.
+func addTool[In any](server *mcp.Server, tool *mcp.Tool, handle func(context.Context, In) (string, error)) {
+	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		text, err := handle(ctx, in)
+		if err != nil {
+			var public userError
+			if !errors.As(err, &public) {
+				log.Printf("%s: %v", tool.Name, err)
+				public = "internal error, details are in the server log"
+			}
+			return nil, nil, public
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
+	})
+}
+
+func describeEnvironments(c *Config) string {
+	var b strings.Builder
+	b.WriteString("Environments:\n")
+	for _, name := range slices.Sorted(maps.Keys(c.Environments)) {
+		e := c.Environments[name]
+		fmt.Fprintf(&b, "- %s: %s\n", name, e.Description)
+		switch {
+		case e.Network.Internet:
+			b.WriteString("  network: internet\n")
+		case len(e.Network.Allow) > 0:
+			fmt.Fprintf(&b, "  network: only HTTPS to %s\n", strings.Join(e.Network.Allow, ", "))
+		default:
+			b.WriteString("  network: none\n")
+		}
+		for _, secret := range e.Secrets {
+			fmt.Fprintf(&b, "  secret: $%s holds a placeholder. Send it in a request header, "+
+				"it is replaced by the real value for %s\n", secret, strings.Join(c.Secrets[secret].Allow, ", "))
+		}
+	}
+	return b.String()
+}
+
+func formatResult(r *Result) string {
+	text := strings.ToValidUTF8(string(r.Output), "\uFFFD")
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	if r.Truncated {
+		text += fmt.Sprintf("[output truncated after %d KB]\n", maxOutput>>10)
+	}
+	return text + fmt.Sprintf("[exit code %d]", r.ExitCode)
+}
+
+// newHandler serves MCP on /mcp. A request has to pass all checks in this
+// order: Host header, not sent by a foreign website, token.
+func newHandler(c *Config, s *Sessions) http.Handler {
+	server := newMCPServer(s)
+	handler := http.Handler(mcp.NewStreamableHTTPHandler(
+		func(*http.Request) *mcp.Server { return server },
+		&mcp.StreamableHTTPOptions{
+			Stateless:           true, // our sessions do not depend on the connection
+			JSONResponse:        true,
+			MaxRequestBodyBytes: maxRequestBody,
+			// It would reject the public host name of a proxy on the same
+			// machine. checkHost and the token protect us instead.
+			DisableLocalhostProtection: true,
+		}))
+	if c.Auth == "token" {
+		handler = checkToken(c.token, handler)
+	}
+	handler = http.NewCrossOriginProtection().Handler(handler)
+	if len(c.AllowedHosts) > 0 {
+		handler = checkHost(c.AllowedHosts, handler)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", handler)
+	return mux
+}
+
+func checkToken(token secretValue, next http.Handler) http.Handler {
+	// Comparing hashes takes the same time for every wrong token.
+	want := sha256.Sum256([]byte("Bearer " + token.reveal()))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
+		if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// checkHost stops websites that point their own domain at our address (DNS
+// rebinding). It is no login: other programs can send any Host header.
+func checkHost(allowed []string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if name, _, err := net.SplitHostPort(host); err == nil {
+			host = name
+		}
+		if !slices.Contains(allowed, strings.ToLower(host)) {
+			http.Error(w, "host not allowed", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

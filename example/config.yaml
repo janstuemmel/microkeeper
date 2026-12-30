@@ -1,14 +1,17 @@
 # Example for microkeeper. Relative paths start at the directory of this file.
 
-listen: 127.0.0.1:8080
+# All addresses, because this runs in a container. compose.yaml only publishes
+# the port on 127.0.0.1. Without a container use 127.0.0.1:8080 here.
+listen: 0.0.0.0:8080
 
-# Clients must send this token. Create it once:
+# Clients must send this token as "Authorization: Bearer <token>". Create it once:
 #   openssl rand -hex 32 > secrets/token
 token_file: secrets/token
 
-# Without a token, for local use or behind a proxy that does the login:
+# Without a token, for local use or behind a proxy that does the login. Then only
+# you or the proxy may be able to reach the port.
 # auth: none
-# allowed_hosts: [localhost]
+# allowed_hosts: [localhost] # names clients use to reach the server
 
 max_running: 10  # VMs running at the same time
 max_sessions: 50 # including stopped VMs
